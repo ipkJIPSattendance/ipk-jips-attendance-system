@@ -1,0 +1,1732 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IPK JIPS Attendance System | PDRM</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;700;900&family=Rajdhani:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- SheetJS for Excel export -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <!-- jsPDF for PDF export -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+
+    <style>
+        /* ============================================================
+           ROOT VARIABLES & BASE RESET
+        ============================================================ */
+        :root {
+            --pdrm-blue:   #001f3f;
+            --pdrm-dark:   #000814;
+            --pdrm-silver: #c0c0c0;
+            --pdrm-gold:   #ffd700;
+            --pdrm-cyan:   #00d4ff;
+            --pdrm-red:    #ff0040;
+            --pdrm-green:  #00ff88;
+            --glass-bg:    rgba(0, 31, 63, 0.85);
+            --glass-border:rgba(192, 192, 192, 0.3);
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Rajdhani', sans-serif; background: var(--pdrm-dark); min-height: 100vh; overflow-x: hidden; color: #fff; }
+
+        /* ============================================================
+           BACKGROUND ANIMATION
+        ============================================================ */
+        .bg-animation { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: -1;
+            background: linear-gradient(135deg, #000814 0%, #001f3f 50%, #000814 100%); }
+        .bg-animation::before { content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background-image: linear-gradient(rgba(0,212,255,0.03) 1px, transparent 1px),
+                              linear-gradient(90deg, rgba(0,212,255,0.03) 1px, transparent 1px);
+            background-size: 50px 50px; animation: gridMove 20s linear infinite; }
+        @keyframes gridMove { 0%{ transform:translate(0,0); } 100%{ transform:translate(50px,50px); } }
+
+        .particles { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: -1; overflow: hidden; }
+        .particle { position: absolute; width: 2px; height: 2px; background: var(--pdrm-cyan); border-radius: 50%; opacity: 0.5; animation: float 15s infinite; }
+        @keyframes float { 0%,100%{ transform:translateY(100vh) rotate(0deg); opacity:0; } 10%{ opacity:0.5; } 90%{ opacity:0.5; } }
+
+        .scan-line { position: fixed; top: 0; left: 0; width: 100%; height: 2px;
+            background: linear-gradient(90deg, transparent, var(--pdrm-cyan), transparent);
+            z-index: 1000; animation: scan 4s linear infinite; opacity: 0.6; }
+        @keyframes scan { 0%{ transform:translateY(-100vh); } 100%{ transform:translateY(100vh); } }
+
+        /* ============================================================
+           LAYOUT
+        ============================================================ */
+        .container { max-width: 1400px; margin: 0 auto; padding: 20px; position: relative; z-index: 1; }
+
+        /* ============================================================
+           HEADER
+        ============================================================ */
+        .header { text-align: center; padding: 30px 0; position: relative; }
+        .logo-container { position: relative; display: inline-block; margin-bottom: 20px; }
+        .logo-glow { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
+            width: 200px; height: 200px;
+            background: radial-gradient(circle, rgba(0,212,255,0.4) 0%, transparent 70%);
+            border-radius: 50%; animation: pulse 2s ease-in-out infinite; }
+        @keyframes pulse { 0%,100%{ transform:translate(-50%,-50%) scale(1); opacity:0.5; }
+                           50%{ transform:translate(-50%,-50%) scale(1.2); opacity:0.8; } }
+        .logo { width: 150px; height: 150px; object-fit: contain; position: relative; z-index: 1;
+            filter: drop-shadow(0 0 20px rgba(0,212,255,0.6)); }
+
+        .system-title { font-family:'Orbitron',sans-serif; font-size:2.5rem; font-weight:700;
+            text-transform:uppercase; letter-spacing:4px;
+            background:linear-gradient(135deg,#fff 0%,var(--pdrm-silver) 50%,var(--pdrm-cyan) 100%);
+            -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text;
+            text-shadow:0 0 30px rgba(0,212,255,0.5); margin-bottom:10px; }
+        .system-subtitle { font-size:1.2rem; color:var(--pdrm-silver); letter-spacing:2px; text-transform:uppercase; }
+
+        .live-clock { background:var(--glass-bg); border:1px solid var(--glass-border); border-radius:10px;
+            padding:15px 30px; display:inline-flex; align-items:center; gap:15px; margin-top:20px;
+            backdrop-filter:blur(10px); box-shadow:0 0 30px rgba(0,212,255,0.2); }
+        .clock-icon { font-size:1.5rem; animation:tick 1s ease-in-out infinite; }
+        @keyframes tick { 0%,100%{ transform:scale(1); } 50%{ transform:scale(1.1); } }
+        .clock-display { font-family:'Orbitron',monospace; font-size:1.5rem; color:var(--pdrm-cyan);
+            text-shadow:0 0 10px rgba(0,212,255,0.8); }
+
+        /* ============================================================
+           CARD
+        ============================================================ */
+        .card { background:var(--glass-bg); border:1px solid var(--glass-border); border-radius:15px;
+            padding:30px; margin-bottom:30px; backdrop-filter:blur(10px);
+            box-shadow:0 10px 40px rgba(0,0,0,0.5); position:relative; overflow:hidden;
+            animation:cardGlow 3s ease-in-out infinite; }
+        @keyframes cardGlow { 0%,100%{ box-shadow:0 10px 40px rgba(0,0,0,.5),0 0 20px rgba(0,212,255,.1); }
+                              50%{ box-shadow:0 10px 40px rgba(0,0,0,.5),0 0 40px rgba(0,212,255,.2); } }
+        .card::before { content:''; position:absolute; top:0; left:-100%; width:100%; height:2px;
+            background:linear-gradient(90deg,transparent,var(--pdrm-cyan),transparent);
+            animation:shimmer 3s infinite; }
+        @keyframes shimmer { 0%{ left:-100%; } 100%{ left:100%; } }
+        .card-title { font-family:'Orbitron',sans-serif; font-size:1.3rem; margin-bottom:20px;
+            display:flex; align-items:center; gap:10px; color:var(--pdrm-cyan);
+            text-transform:uppercase; letter-spacing:2px; }
+
+        /* ============================================================
+           FORMS & INPUTS
+        ============================================================ */
+        .form-group { margin-bottom: 25px; }
+        .form-label { display:block; margin-bottom:8px; font-weight:600; color:var(--pdrm-silver);
+            text-transform:uppercase; letter-spacing:1px; font-size:0.9rem; }
+        .form-input { width:100%; padding:15px 20px; background:rgba(0,0,0,0.3);
+            border:1px solid var(--glass-border); border-radius:8px; color:#fff;
+            font-family:'Rajdhani',sans-serif; font-size:1.1rem; transition:all 0.3s ease; }
+        .form-input:focus { outline:none; border-color:var(--pdrm-cyan);
+            box-shadow:0 0 20px rgba(0,212,255,0.3); background:rgba(0,212,255,0.05); }
+        select.form-input { cursor:pointer; appearance:none;
+            background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='%2300d4ff' viewBox='0 0 16 16'%3E%3Cpath d='M8 11L3 6h10l-5 5z'/%3E%3C/svg%3E");
+            background-repeat:no-repeat; background-position:right 15px center; }
+        select.form-input option { background:#001f3f; color:#fff; }
+
+        /* ============================================================
+           BUTTONS
+        ============================================================ */
+        .btn { padding:15px 40px; border:none; border-radius:8px; font-family:'Orbitron',sans-serif;
+            font-size:1rem; font-weight:600; text-transform:uppercase; letter-spacing:2px;
+            cursor:pointer; transition:all 0.3s ease; position:relative; overflow:hidden; }
+        .btn-primary  { background:linear-gradient(135deg,var(--pdrm-cyan) 0%,#0099cc 100%); color:#000;
+            box-shadow:0 0 20px rgba(0,212,255,0.4); }
+        .btn-primary:hover  { transform:translateY(-2px); box-shadow:0 5px 30px rgba(0,212,255,0.6); }
+        .btn-danger   { background:linear-gradient(135deg,var(--pdrm-red) 0%,#cc0033 100%); color:#fff; }
+        .btn-danger:hover   { transform:translateY(-2px); box-shadow:0 5px 20px rgba(255,0,64,0.5); }
+        .btn-success  { background:linear-gradient(135deg,var(--pdrm-green) 0%,#00cc66 100%); color:#000; }
+        .btn-success:hover  { transform:translateY(-2px); box-shadow:0 5px 20px rgba(0,255,136,0.5); }
+        .btn-secondary{ background:rgba(192,192,192,0.2); color:var(--pdrm-silver); border:1px solid var(--glass-border); }
+        .btn-secondary:hover{ background:rgba(192,192,192,0.3); }
+        .btn-gold     { background:linear-gradient(135deg,var(--pdrm-gold) 0%,#cc9900 100%); color:#000; }
+        .btn-gold:hover     { transform:translateY(-2px); box-shadow:0 5px 20px rgba(255,215,0,0.5); }
+        .btn-sm { padding:8px 20px; font-size:0.8rem; }
+
+        .btn-icon { padding:6px 12px; border:none; border-radius:5px; cursor:pointer;
+            font-size:0.85rem; transition:all 0.3s ease; }
+        .btn-edit   { background:rgba(0,212,255,0.2); color:var(--pdrm-cyan); border:1px solid var(--pdrm-cyan); }
+        .btn-edit:hover   { background:var(--pdrm-cyan); color:#000; }
+        .btn-delete { background:rgba(255,0,64,0.2); color:var(--pdrm-red); border:1px solid var(--pdrm-red); }
+        .btn-delete:hover { background:var(--pdrm-red); color:#fff; }
+
+        /* ============================================================
+           STATS GRID
+        ============================================================ */
+        .stats-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:20px; margin-bottom:30px; }
+        .stat-card { background:var(--glass-bg); border:1px solid var(--glass-border); border-radius:15px;
+            padding:25px; text-align:center; position:relative; overflow:hidden; transition:all 0.3s ease;
+            animation:cardFloat 4s ease-in-out infinite; }
+        .stat-card:nth-child(2){ animation-delay:.5s; }
+        .stat-card:nth-child(3){ animation-delay:1s; }
+        .stat-card:nth-child(4){ animation-delay:1.5s; }
+        @keyframes cardFloat { 0%,100%{ transform:translateY(0); } 50%{ transform:translateY(-5px); } }
+        .stat-card:hover { transform:translateY(-5px) scale(1.02); }
+        .stat-icon  { font-size:2.5rem; margin-bottom:15px; display:block; }
+        .stat-value { font-family:'Orbitron',sans-serif; font-size:2.5rem; font-weight:700; margin-bottom:5px; }
+        .stat-label { color:var(--pdrm-silver); text-transform:uppercase; letter-spacing:2px; font-size:0.9rem; }
+        .stat-card.total   { border-color:rgba(0,212,255,0.5); }
+        .stat-card.present { border-color:rgba(0,255,136,0.5); }
+        .stat-card.absent  { border-color:rgba(255,0,64,0.5); }
+        .stat-card.time    { border-color:rgba(255,215,0,0.5); }
+        .stat-card.total   .stat-value { color:var(--pdrm-cyan); }
+        .stat-card.present .stat-value { color:var(--pdrm-green); }
+        .stat-card.absent  .stat-value { color:var(--pdrm-red); }
+        .stat-card.time    .stat-value { color:var(--pdrm-gold); font-size:1.8rem; }
+
+        /* ============================================================
+           TABS
+        ============================================================ */
+        .tabs { display:flex; gap:10px; margin-bottom:30px; flex-wrap:wrap; }
+        .tab-btn { padding:12px 25px; background:rgba(0,0,0,0.3); border:1px solid var(--glass-border);
+            border-radius:8px; color:var(--pdrm-silver); font-family:'Rajdhani',sans-serif;
+            font-size:1rem; font-weight:600; cursor:pointer; transition:all 0.3s ease;
+            text-transform:uppercase; letter-spacing:1px; }
+        .tab-btn:hover,.tab-btn.active { background:var(--pdrm-cyan); color:#000;
+            border-color:var(--pdrm-cyan); box-shadow:0 0 20px rgba(0,212,255,0.4); }
+        .tab-content { display:none; }
+        .tab-content.active { display:block; animation:fadeIn 0.5s ease; }
+        @keyframes fadeIn { from{ opacity:0; transform:translateY(10px); } to{ opacity:1; transform:translateY(0); } }
+
+        /* ============================================================
+           TABLE
+        ============================================================ */
+        .table-container { overflow-x:auto; border-radius:10px; border:1px solid var(--glass-border); }
+        table { width:100%; border-collapse:collapse; font-size:0.95rem; }
+        thead { background:linear-gradient(135deg,rgba(0,31,63,0.9) 0%,rgba(0,20,40,0.9) 100%); }
+        th { padding:15px; text-align:left; font-family:'Orbitron',sans-serif; font-weight:600;
+            text-transform:uppercase; letter-spacing:1px; color:var(--pdrm-cyan);
+            border-bottom:2px solid var(--pdrm-cyan); }
+        td { padding:12px 15px; border-bottom:1px solid var(--glass-border); }
+        tbody tr { transition:all 0.3s ease; }
+        tbody tr:hover { background:rgba(0,212,255,0.05); }
+
+        .status-badge { padding:5px 15px; border-radius:20px; font-size:0.8rem; font-weight:600;
+            text-transform:uppercase; display:inline-block; }
+        .status-present { background:rgba(0,255,136,0.2); color:var(--pdrm-green); border:1px solid var(--pdrm-green); }
+        .status-absent  { background:rgba(255,0,64,0.2);  color:var(--pdrm-red);   border:1px solid var(--pdrm-red); }
+
+        .action-btns { display:flex; gap:5px; }
+
+        /* ============================================================
+           SEARCH & FILTER BAR
+        ============================================================ */
+        .search-bar { display:flex; gap:10px; margin-bottom:20px; flex-wrap:wrap; align-items:center; }
+        .search-bar .form-input { margin:0; flex:1; min-width:180px; padding:10px 15px; font-size:0.95rem; }
+        .search-bar select.form-input { flex:0 0 200px; }
+
+        /* ============================================================
+           CALENDAR
+        ============================================================ */
+        .calendar-wrapper { background:var(--glass-bg); border:1px solid var(--glass-border);
+            border-radius:15px; padding:25px; margin-bottom:30px; }
+        .calendar-nav { display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; }
+        .calendar-nav-title { font-family:'Orbitron',sans-serif; font-size:1.2rem; color:var(--pdrm-cyan); letter-spacing:2px; }
+        .calendar-nav-btn { background:rgba(0,212,255,0.1); border:1px solid var(--pdrm-cyan);
+            color:var(--pdrm-cyan); border-radius:8px; padding:8px 18px; cursor:pointer;
+            font-family:'Rajdhani',sans-serif; font-size:1rem; font-weight:600; transition:all 0.2s; }
+        .calendar-nav-btn:hover { background:var(--pdrm-cyan); color:#000; }
+        .calendar-grid { display:grid; grid-template-columns:repeat(7,1fr); gap:6px; }
+        .calendar-day-header { text-align:center; font-family:'Orbitron',sans-serif; font-size:0.7rem;
+            color:var(--pdrm-silver); padding:8px 4px; text-transform:uppercase; letter-spacing:1px; }
+        .calendar-day { text-align:center; padding:10px 4px; border-radius:8px; cursor:default;
+            font-size:0.95rem; font-weight:500; min-height:42px; display:flex;
+            align-items:center; justify-content:center; transition:all 0.2s; }
+        .calendar-day.empty { background:transparent; }
+        .calendar-day.no-record { background:rgba(255,255,255,0.03); color:rgba(255,255,255,0.3); }
+        .calendar-day.has-record {
+            background:rgba(0,212,255,0.12);
+            border:1px solid rgba(0,212,255,0.5);
+            color:var(--pdrm-cyan);
+            cursor:pointer;
+            font-weight:700;
+        }
+        .calendar-day.has-record:hover { background:rgba(0,212,255,0.3); transform:scale(1.08); }
+        .calendar-day.today { outline:2px solid var(--pdrm-gold); }
+        .calendar-day.selected {
+            background:var(--pdrm-cyan) !important;
+            color:#000 !important;
+            border-color:var(--pdrm-cyan) !important;
+        }
+
+        /* ============================================================
+           RECORD PANEL (below calendar)
+        ============================================================ */
+        .record-panel { display:none; }
+        .record-panel.active { display:block; animation:fadeIn 0.4s ease; }
+        .record-panel-title { font-family:'Orbitron',sans-serif; font-size:1.1rem; color:var(--pdrm-gold);
+            margin-bottom:20px; letter-spacing:2px; text-transform:uppercase; }
+        .record-section-title { font-family:'Rajdhani',sans-serif; font-size:1rem; font-weight:700;
+            text-transform:uppercase; letter-spacing:2px; margin:15px 0 10px;
+            padding-bottom:6px; border-bottom:1px solid var(--glass-border); }
+        .record-section-title.present { color:var(--pdrm-green); }
+        .record-section-title.absent  { color:var(--pdrm-red); }
+        .export-row { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:20px; }
+
+        /* ============================================================
+           MODAL
+        ============================================================ */
+        .modal-overlay { position:fixed; top:0; left:0; width:100%; height:100%;
+            background:rgba(0,0,0,0.8); backdrop-filter:blur(5px); z-index:2000;
+            display:none; justify-content:center; align-items:center; padding:20px; }
+        .modal-overlay.active { display:flex; animation:modalFadeIn 0.3s ease; }
+        @keyframes modalFadeIn { from{ opacity:0; } to{ opacity:1; } }
+        .modal { background:var(--glass-bg); border:1px solid var(--glass-border); border-radius:15px;
+            padding:30px; max-width:500px; width:100%; box-shadow:0 20px 60px rgba(0,0,0,0.8);
+            animation:modalSlideIn 0.3s ease; max-height:90vh; overflow-y:auto; }
+        @keyframes modalSlideIn { from{ transform:translateY(-50px); opacity:0; } to{ transform:translateY(0); opacity:1; } }
+        .modal-title { font-family:'Orbitron',sans-serif; font-size:1.3rem; margin-bottom:20px; color:var(--pdrm-cyan); }
+        .modal-actions { display:flex; gap:10px; margin-top:25px; justify-content:flex-end; }
+
+        /* ============================================================
+           SUCCESS TOAST
+        ============================================================ */
+        .success-message { position:fixed; top:50%; left:50%; transform:translate(-50%,-50%);
+            background:var(--glass-bg); border:2px solid var(--pdrm-green); border-radius:15px;
+            padding:40px; text-align:center; z-index:3000; display:none;
+            box-shadow:0 0 60px rgba(0,255,136,0.3); }
+        .success-message.active { display:block; animation:successPulse 0.5s ease; }
+        @keyframes successPulse { 0%{ transform:translate(-50%,-50%) scale(0.8); opacity:0; }
+                                   50%{ transform:translate(-50%,-50%) scale(1.05); }
+                                   100%{ transform:translate(-50%,-50%) scale(1); opacity:1; } }
+        .success-icon  { font-size:4rem; margin-bottom:20px; display:block; }
+        .success-title { font-family:'Orbitron',sans-serif; font-size:1.5rem; color:var(--pdrm-green); margin-bottom:15px; }
+        .success-details { color:var(--pdrm-silver); font-size:1.1rem; }
+
+        /* ============================================================
+           LOGIN PAGE
+        ============================================================ */
+        .login-container { min-height:100vh; display:flex; justify-content:center; align-items:center; padding:20px; }
+        .login-card { background:var(--glass-bg); border:1px solid var(--glass-border); border-radius:20px;
+            padding:50px; max-width:450px; width:100%; text-align:center;
+            box-shadow:0 20px 60px rgba(0,0,0,0.8); position:relative; overflow:hidden; }
+        .login-card::before { content:''; position:absolute; top:0; left:0; width:100%; height:3px;
+            background:linear-gradient(90deg,var(--pdrm-cyan),var(--pdrm-gold),var(--pdrm-cyan));
+            animation:borderGlow 3s linear infinite; }
+        @keyframes borderGlow { 0%{ background-position:0% 50%; } 100%{ background-position:200% 50%; } }
+        .security-icon { font-size:4rem; margin-bottom:20px; display:block;
+            animation:securityPulse 2s ease-in-out infinite; }
+        @keyframes securityPulse { 0%,100%{ transform:scale(1); filter:drop-shadow(0 0 10px rgba(0,212,255,0.5)); }
+                                    50%{ transform:scale(1.1); filter:drop-shadow(0 0 20px rgba(0,212,255,0.8)); } }
+        .login-title    { font-family:'Orbitron',sans-serif; font-size:1.8rem; margin-bottom:10px; color:var(--pdrm-cyan); }
+        .login-subtitle { color:var(--pdrm-silver); margin-bottom:30px; font-size:0.95rem; }
+        .password-input-wrapper { position:relative; }
+        .toggle-password { position:absolute; right:15px; top:50%; transform:translateY(-50%); cursor:pointer; color:var(--pdrm-silver); }
+
+        /* ============================================================
+           PAGE SECTIONS
+        ============================================================ */
+        .page-section { display:none; }
+        .page-section.active { display:block; animation:pageFadeIn 0.5s ease; }
+        @keyframes pageFadeIn { from{ opacity:0; transform:translateY(20px); } to{ opacity:1; transform:translateY(0); } }
+
+        /* ============================================================
+           EMPTY STATE
+        ============================================================ */
+        .empty-state { text-align:center; padding:50px 20px; }
+        .empty-state-icon  { font-size:4rem; margin-bottom:20px; opacity:0.5; }
+        .empty-state-title { font-family:'Orbitron',sans-serif; font-size:1.2rem; color:var(--pdrm-silver);
+            margin-bottom:10px; text-transform:uppercase; letter-spacing:2px; }
+        .empty-state-desc  { color:rgba(192,192,192,0.6); font-size:0.95rem; }
+
+        /* ============================================================
+           RESPONSIVE
+        ============================================================ */
+        @media (max-width:768px){
+            .system-title { font-size:1.4rem; }
+            .stats-grid   { grid-template-columns:1fr 1fr; }
+            .tabs         { justify-content:center; }
+            .tab-btn      { padding:10px 15px; font-size:0.85rem; }
+            th,td         { padding:10px; font-size:0.85rem; }
+            .login-card   { padding:30px 20px; }
+            .calendar-day { font-size:0.8rem; padding:8px 2px; }
+            .search-bar select.form-input { flex:0 0 100%; }
+        }
+        .hidden { display:none !important; }
+
+        /* ============================================================
+           ADD STAFF MARGIN
+        ============================================================ */
+        .add-staff-btn { margin-bottom:20px; }
+    </style>
+</head>
+<body>
+    <div class="bg-animation"></div>
+    <div class="particles" id="particles"></div>
+    <div class="scan-line"></div>
+
+    <!-- ================================================================
+         LOGIN PAGE
+    ================================================================ -->
+    <div id="loginPage" class="login-container page-section active">
+        <div class="login-card">
+            <span class="security-icon">🔐</span>
+            <h1 class="login-title">Secure Admin Access</h1>
+            <p class="login-subtitle">JIPS Attendance System &bull; Authorized Personnel Only</p>
+            <form id="loginForm">
+                <div class="form-group">
+                    <label class="form-label">🔑 Admin Password</label>
+                    <div class="password-input-wrapper">
+                        <input type="password" id="adminPassword" class="form-input" placeholder="Enter admin password" required>
+                        <span class="toggle-password" onclick="togglePassword()">👁️</span>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary" style="width:100%;">🛡️ Access Dashboard</button>
+            </form>
+            <div style="margin-top:20px;">
+                <button onclick="showAttendancePage()" class="btn btn-secondary" style="width:100%;">📋 Staff Attendance Form</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================================================================
+         ATTENDANCE SUBMISSION PAGE
+    ================================================================ -->
+    <div id="attendancePage" class="page-section">
+        <div class="container">
+            <div class="header">
+                <div class="logo-container">
+                    <div class="logo-glow"></div>
+                    <img src="pdrm.png" alt="PDRM Logo" class="logo" onerror="this.style.display='none'">
+                </div>
+                <h1 class="system-title">⚡ JIPS Attendance System</h1>
+                <p class="system-subtitle">🚔 Royal Malaysia Police &bull; Integrity &amp; Standards Compliance Department</p>
+                <div class="live-clock">
+                    <span class="clock-icon">⏱️</span>
+                    <span class="clock-display" id="liveClock">00:00:00</span>
+                </div>
+            </div>
+
+            <div class="card" style="max-width:600px; margin:0 auto;">
+                <div class="card-title"><span>📝</span> Record Your Attendance</div>
+                <form id="attendanceForm">
+                    <div class="form-group">
+                        <label class="form-label">👤 Full Name / Nama Penuh</label>
+                        <input type="text" id="staffName" class="form-input" placeholder="Enter your full name" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">🆔 No. KP / Kad Pengenalan</label>
+                        <input type="text" id="staffKP" class="form-input" placeholder="Enter your KP number" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">🏷️ Kategori Jawatan / Position Category</label>
+                        <select id="staffCategory" class="form-input" required>
+                            <option value="">— Select Category —</option>
+                            <option value="Pegawai">⭐ Pegawai (Officer)</option>
+                            <option value="Anggota">👮 Anggota (Police Personnel)</option>
+                            <option value="Awam">👥 Awam (Civilian Staff)</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="btn btn-primary" style="width:100%;">✅ Submit Attendance</button>
+                </form>
+            </div>
+
+            <div style="text-align:center; margin-top:20px;">
+                <button onclick="showLoginPage()" class="btn btn-secondary">🔐 Admin Login</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================================================================
+         ADMIN DASHBOARD PAGE
+    ================================================================ -->
+    <div id="adminPage" class="page-section">
+        <div class="container">
+            <div class="header">
+                <div class="logo-container">
+                    <div class="logo-glow"></div>
+                    <img src="pdrm.png" alt="PDRM Logo" class="logo" onerror="this.style.display='none'">
+                </div>
+                <h1 class="system-title">🛡️ Admin Dashboard</h1>
+                <p class="system-subtitle">JIPS Attendance Monitoring System &bull; IPK Johor</p>
+                <div class="live-clock">
+                    <span class="clock-icon">📡</span>
+                    <span class="clock-display" id="adminClock">00:00:00</span>
+                </div>
+            </div>
+
+            <!-- Statistics -->
+            <div class="stats-grid">
+                <div class="stat-card total">
+                    <span class="stat-icon">📊</span>
+                    <div class="stat-value" id="statTotal">0</div>
+                    <div class="stat-label">Total Staff</div>
+                </div>
+                <div class="stat-card present">
+                    <span class="stat-icon">✅</span>
+                    <div class="stat-value" id="statPresent">0</div>
+                    <div class="stat-label">Present Today</div>
+                </div>
+                <div class="stat-card absent">
+                    <span class="stat-icon">❌</span>
+                    <div class="stat-value" id="statAbsent">0</div>
+                    <div class="stat-label">Not Present</div>
+                </div>
+                <div class="stat-card time">
+                    <span class="stat-icon">⏱️</span>
+                    <div class="stat-value" id="statTime">--:--</div>
+                    <div class="stat-label">Current Time</div>
+                </div>
+            </div>
+
+            <!-- Tabs -->
+            <div class="tabs">
+                <button class="tab-btn active" onclick="switchTab('today',this)">✅ Today's Attendance</button>
+                <button class="tab-btn" onclick="switchTab('calendar',this)">📅 Attendance Calendar</button>
+                <button class="tab-btn" onclick="switchTab('directory',this)">📋 Staff Directory</button>
+                <button class="tab-btn" onclick="switchTab('history',this)">📜 Full History</button>
+            </div>
+
+            <!-- ======================================================
+                 TAB: TODAY'S ATTENDANCE
+            ====================================================== -->
+            <div id="tab-today" class="tab-content active">
+
+                <!-- Search & Filter -->
+                <div class="card" style="padding:20px;">
+                    <div class="search-bar">
+                        <input type="text" id="todaySearch" class="form-input" placeholder="🔍 Search by Name or KP..." oninput="renderTodayTables()">
+                        <select id="todayFilter" class="form-input" onchange="renderTodayTables()">
+                            <option value="">All Categories</option>
+                            <option value="Pegawai">Pegawai</option>
+                            <option value="Anggota">Anggota</option>
+                            <option value="Awam">Awam</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Export buttons for today -->
+                <div class="export-row" style="margin-bottom:20px;">
+                    <button onclick="exportTodayPDF()" class="btn btn-danger">📄 Download PDF (Today)</button>
+                    <button onclick="exportTodayExcel()" class="btn btn-success">📊 Export Excel (Today)</button>
+                </div>
+
+                <!-- Present Today -->
+                <div class="card">
+                    <div class="card-title"><span>✅</span> Present Staff — Today</div>
+                    <div class="table-container">
+                        <table>
+                            <thead>
+                                <tr><th>#</th><th>Name</th><th>KP No.</th><th>Category</th><th>Time</th><th>Actions</th></tr>
+                            </thead>
+                            <tbody id="presentTableBody"></tbody>
+                        </table>
+                    </div>
+                    <div id="presentEmpty" class="empty-state hidden">
+                        <div class="empty-state-icon">📭</div>
+                        <div class="empty-state-title">No Present Records</div>
+                        <div class="empty-state-desc">No staff have submitted attendance for today yet.</div>
+                    </div>
+                </div>
+
+                <!-- Absent Today -->
+                <div class="card">
+                    <div class="card-title"><span>❌</span> Staff Not Present — Today</div>
+                    <div class="add-staff-btn">
+                        <button onclick="openAddStaffModal()" class="btn btn-success">➕ Add New Staff</button>
+                    </div>
+                    <div class="table-container">
+                        <table>
+                            <thead>
+                                <tr><th>#</th><th>Name</th><th>KP No.</th><th>Category</th><th>Status</th><th>Actions</th></tr>
+                            </thead>
+                            <tbody id="absentTableBody"></tbody>
+                        </table>
+                    </div>
+                    <div id="absentEmpty" class="empty-state hidden">
+                        <div class="empty-state-icon">🎉</div>
+                        <div class="empty-state-title">Full Attendance!</div>
+                        <div class="empty-state-desc">All staff have submitted attendance today.</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ======================================================
+                 TAB: CALENDAR
+            ====================================================== -->
+            <div id="tab-calendar" class="tab-content">
+                <div class="card">
+                    <div class="card-title"><span>📅</span> Attendance Record Calendar</div>
+                    <p style="color:var(--pdrm-silver); margin-bottom:20px; font-size:0.9rem;">
+                        Highlighted dates contain attendance records. Click a highlighted date to view the full report.
+                    </p>
+
+                    <!-- Calendar Navigation -->
+                    <div class="calendar-nav">
+                        <button class="calendar-nav-btn" onclick="calendarPrev()">◀ Prev</button>
+                        <div class="calendar-nav-title" id="calendarTitle">Month Year</div>
+                        <button class="calendar-nav-btn" onclick="calendarNext()">Next ▶</button>
+                    </div>
+
+                    <!-- Calendar Grid -->
+                    <div class="calendar-grid" id="calendarGrid">
+                        <!-- Rendered by JS -->
+                    </div>
+                </div>
+
+                <!-- Record Panel -->
+                <div id="recordPanel" class="record-panel">
+                    <div class="card">
+                        <div class="record-panel-title" id="recordPanelTitle">📋 Attendance Report — Select a Date</div>
+
+                        <!-- Search/Filter for selected date -->
+                        <div class="search-bar" style="margin-bottom:15px;">
+                            <input type="text" id="calSearch" class="form-input" placeholder="🔍 Search by Name or KP..." oninput="renderRecordPanel()">
+                            <select id="calFilter" class="form-input" onchange="renderRecordPanel()">
+                                <option value="">All Categories</option>
+                                <option value="Pegawai">Pegawai</option>
+                                <option value="Anggota">Anggota</option>
+                                <option value="Awam">Awam</option>
+                            </select>
+                        </div>
+
+                        <!-- Export for selected date -->
+                        <div class="export-row">
+                            <button onclick="exportSelectedPDF()" class="btn btn-danger">📄 Download PDF</button>
+                            <button onclick="exportSelectedExcel()" class="btn btn-success">📊 Export Excel</button>
+                        </div>
+
+                        <!-- Present Section -->
+                        <div class="record-section-title present">✅ Present Staff</div>
+                        <div class="table-container" style="margin-bottom:20px;">
+                            <table>
+                                <thead>
+                                    <tr><th>#</th><th>Name</th><th>KP No.</th><th>Category</th><th>Time</th></tr>
+                                </thead>
+                                <tbody id="calPresentBody"></tbody>
+                            </table>
+                        </div>
+                        <div id="calPresentEmpty" class="empty-state hidden">
+                            <div class="empty-state-icon">📭</div>
+                            <div class="empty-state-title">No Present Records</div>
+                        </div>
+
+                        <!-- Absent Section -->
+                        <div class="record-section-title absent">❌ Absent Staff</div>
+                        <div class="table-container">
+                            <table>
+                                <thead>
+                                    <tr><th>#</th><th>Name</th><th>KP No.</th><th>Category</th></tr>
+                                </thead>
+                                <tbody id="calAbsentBody"></tbody>
+                            </table>
+                        </div>
+                        <div id="calAbsentEmpty" class="empty-state hidden">
+                            <div class="empty-state-icon">🎉</div>
+                            <div class="empty-state-title">Full Attendance on This Date!</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ======================================================
+                 TAB: STAFF DIRECTORY
+            ====================================================== -->
+            <div id="tab-directory" class="tab-content">
+                <div class="card">
+                    <div class="card-title"><span>📋</span> Master Staff Directory</div>
+                    <div class="search-bar">
+                        <input type="text" id="dirSearch" class="form-input" placeholder="🔍 Search by Name or KP..." oninput="renderDirectory()">
+                        <select id="dirFilter" class="form-input" onchange="renderDirectory()">
+                            <option value="">All Categories</option>
+                            <option value="Pegawai">Pegawai</option>
+                            <option value="Anggota">Anggota</option>
+                            <option value="Awam">Awam</option>
+                        </select>
+                    </div>
+                    <div class="add-staff-btn">
+                        <button onclick="openAddStaffModal()" class="btn btn-success">➕ Add New Staff</button>
+                    </div>
+                    <div class="table-container">
+                        <table>
+                            <thead>
+                                <tr><th>#</th><th>Name</th><th>KP No.</th><th>Category</th><th>Actions</th></tr>
+                            </thead>
+                            <tbody id="directoryTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ======================================================
+                 TAB: FULL HISTORY
+            ====================================================== -->
+            <div id="tab-history" class="tab-content">
+                <div class="card">
+                    <div class="card-title"><span>📜</span> Complete Attendance History</div>
+                    <div class="search-bar">
+                        <input type="text" id="histSearch" class="form-input" placeholder="🔍 Search by Name or KP..." oninput="renderHistory()">
+                        <select id="histFilter" class="form-input" onchange="renderHistory()">
+                            <option value="">All Categories</option>
+                            <option value="Pegawai">Pegawai</option>
+                            <option value="Anggota">Anggota</option>
+                            <option value="Awam">Awam</option>
+                        </select>
+                    </div>
+                    <div class="export-row" style="margin-bottom:20px;">
+                        <button onclick="exportAllExcel()" class="btn btn-success">📊 Export All Records (Excel)</button>
+                        <button onclick="exportAllPDF()" class="btn btn-danger">📄 Export All Records (PDF)</button>
+                    </div>
+                    <div class="table-container">
+                        <table>
+                            <thead>
+                                <tr><th>#</th><th>Name</th><th>KP No.</th><th>Category</th><th>Date</th><th>Time</th><th>Status</th><th>Actions</th></tr>
+                            </thead>
+                            <tbody id="historyTableBody"></tbody>
+                        </table>
+                    </div>
+                    <div id="histEmpty" class="empty-state hidden">
+                        <div class="empty-state-icon">📂</div>
+                        <div class="empty-state-title">No Records Found</div>
+                        <div class="empty-state-desc">Attendance records will appear here once staff begin submitting.</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Logout -->
+            <div style="text-align:center; margin-top:30px; margin-bottom:40px;">
+                <button onclick="logout()" class="btn btn-danger">🔒 Logout</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================================================================
+         MODALS
+    ================================================================ -->
+
+    <!-- Edit Attendance Record -->
+    <div id="editModal" class="modal-overlay">
+        <div class="modal">
+            <h3 class="modal-title">✏️ Edit Attendance Record</h3>
+            <form id="editForm">
+                <input type="hidden" id="editId">
+                <div class="form-group"><label class="form-label">Full Name</label>
+                    <input type="text" id="editName" class="form-input" required></div>
+                <div class="form-group"><label class="form-label">KP Number</label>
+                    <input type="text" id="editKP" class="form-input" required></div>
+                <div class="form-group"><label class="form-label">Category</label>
+                    <select id="editCategory" class="form-input" required>
+                        <option value="Pegawai">Pegawai</option>
+                        <option value="Anggota">Anggota</option>
+                        <option value="Awam">Awam</option>
+                    </select></div>
+                <div class="form-group"><label class="form-label">Date</label>
+                    <input type="date" id="editDate" class="form-input" required></div>
+                <div class="form-group"><label class="form-label">Time</label>
+                    <input type="time" id="editTime" class="form-input" required></div>
+                <div class="modal-actions">
+                    <button type="button" onclick="closeModal('editModal')" class="btn btn-secondary">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Edit Staff -->
+    <div id="editStaffModal" class="modal-overlay">
+        <div class="modal">
+            <h3 class="modal-title">✏️ Edit Staff Information</h3>
+            <form id="editStaffForm">
+                <input type="hidden" id="editStaffIndex">
+                <div class="form-group"><label class="form-label">Full Name</label>
+                    <input type="text" id="editStaffName" class="form-input" required></div>
+                <div class="form-group"><label class="form-label">KP Number</label>
+                    <input type="text" id="editStaffKP" class="form-input" required></div>
+                <div class="form-group"><label class="form-label">Category</label>
+                    <select id="editStaffCategory" class="form-input" required>
+                        <option value="Pegawai">Pegawai</option>
+                        <option value="Anggota">Anggota</option>
+                        <option value="Awam">Awam</option>
+                    </select></div>
+                <div class="modal-actions">
+                    <button type="button" onclick="closeModal('editStaffModal')" class="btn btn-secondary">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Add Staff -->
+    <div id="addStaffModal" class="modal-overlay">
+        <div class="modal">
+            <h3 class="modal-title">➕ Add New Staff</h3>
+            <form id="addStaffForm">
+                <div class="form-group"><label class="form-label">Full Name</label>
+                    <input type="text" id="addStaffName" class="form-input" placeholder="Enter full name" required></div>
+                <div class="form-group"><label class="form-label">KP Number</label>
+                    <input type="text" id="addStaffKP" class="form-input" placeholder="Enter KP number" required></div>
+                <div class="form-group"><label class="form-label">Category</label>
+                    <select id="addStaffCategory" class="form-input" required>
+                        <option value="">Select Category</option>
+                        <option value="Pegawai">Pegawai</option>
+                        <option value="Anggota">Anggota</option>
+                        <option value="Awam">Awam</option>
+                    </select></div>
+                <div class="modal-actions">
+                    <button type="button" onclick="closeModal('addStaffModal')" class="btn btn-secondary">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Add Staff</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Confirm Delete Attendance -->
+    <div id="deleteModal" class="modal-overlay">
+        <div class="modal">
+            <h3 class="modal-title">⚠️ Confirm Deletion</h3>
+            <p style="color:var(--pdrm-silver); margin-bottom:20px;">Are you sure you want to delete this attendance record? This action cannot be undone.</p>
+            <div class="modal-actions">
+                <button onclick="closeModal('deleteModal')" class="btn btn-secondary">Cancel</button>
+                <button onclick="confirmDelete()" class="btn btn-danger">Delete</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Confirm Delete Staff -->
+    <div id="deleteStaffModal" class="modal-overlay">
+        <div class="modal">
+            <h3 class="modal-title">⚠️ Confirm Staff Removal</h3>
+            <p style="color:var(--pdrm-silver); margin-bottom:20px;">Are you sure you want to remove this staff member from the master list? All their attendance records will also be permanently deleted.</p>
+            <div class="modal-actions">
+                <button onclick="closeModal('deleteStaffModal')" class="btn btn-secondary">Cancel</button>
+                <button onclick="confirmDeleteStaff()" class="btn btn-danger">Remove Staff</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Success Toast -->
+    <div id="successMessage" class="success-message">
+        <span class="success-icon">✅</span>
+        <h2 class="success-title">Attendance Recorded</h2>
+        <p class="success-details" id="successDetails"></p>
+    </div>
+
+    <!-- ================================================================
+         JAVASCRIPT
+    ================================================================ -->
+    <script>
+    /* ================================================================
+       DATA LAYER
+       - masterStaffList: permanent staff registry
+       - attendanceRecords: all submitted attendance records
+    ================================================================ */
+
+    // Default master staff list (loaded once if no localStorage data exists)
+    const DEFAULT_STAFF = [
+        { name:"Jaharuna Binti Harun",                     kp:"R0140090", category:"Anggota" },
+        { name:"Sarina Bt Mohammad",                        kp:"R4129945", category:"Anggota" },
+        { name:"Azlinah Binti Ismail",                      kp:"R2155078", category:"Anggota" },
+        { name:"Muhammad Zahir Bin Sorudin",                kp:"R1194913", category:"Anggota" },
+        { name:"Muhammad Najmuddin Bin Ahmad",              kp:"R3211221", category:"Anggota" },
+        { name:"Rohaziz B Ibrahim",                         kp:"R6122560", category:"Anggota" },
+        { name:"Nurulnooraziyani Binti Wahid",              kp:"R1209499", category:"Anggota" },
+        { name:"Sariyah Bt Maarop",                         kp:"R9125825", category:"Anggota" },
+        { name:"Nurul Asyikin Bt Rosli",                    kp:"R8167262", category:"Anggota" },
+        { name:"Muhamad Khairol Bin Othman",               kp:"R6201997", category:"Anggota" },
+        { name:"Siti Aisah Bt Bakar",                       kp:"A0017409", category:"Awam" },
+        { name:"Faalihiin Adzha B Jeini",                   kp:"A0021235", category:"Awam" },
+        { name:"Faizulhafiz B Samsudin",                    kp:"A0021989", category:"Awam" },
+        { name:"Mohd Taufik B Jamali",                      kp:"A8021662", category:"Awam" },
+        { name:"Ithnejalehlah Kekijin",                     kp:"A9022828", category:"Awam" },
+        { name:"Nurul Huda Bt Md Noor",                     kp:"A4020579", category:"Awam" },
+        { name:"Ramli B Mahmud",                            kp:"A7023696", category:"Awam" },
+        { name:"Amalarifin Bin Berahim",                    kp:"A9026642", category:"Awam" },
+        { name:"Abdul Muiz Bin Ahmad",                      kp:"A6028489", category:"Awam" },
+        { name:"Mohamad Syazwan Bin Sofian",                kp:"A6028575", category:"Awam" },
+        { name:"Jamal Nahar Bin Ibrahim",                   kp:"A3031011", category:"Awam" },
+        { name:"Siti Hajar Binti Abdullah",                 kp:"A7031279", category:"Awam" },
+        { name:"Mohd Aizalfitri Bin Hashim",                kp:"A7032397", category:"Awam" },
+        { name:"Mohamad Rafiq Akif Bin Mohammad Rajemi",    kp:"A8034239", category:"Awam" },
+        { name:"Azreen Bt Azaz",                            kp:"A1020396", category:"Awam" },
+        { name:"Rosmaziera Bt Rosli",                       kp:"A8024421", category:"Awam" },
+        { name:"Norzura Binti Mohd Sham",                   kp:"A6028229", category:"Awam" },
+        { name:"Asrol Affandi B Abdul Kadir",               kp:"G3023818", category:"Pegawai" },
+        { name:"Mohd Khairulzaman B Ishak",                 kp:"G4013234", category:"Pegawai" },
+        { name:"Fairuz B Kamal Subramaniam",                kp:"G8023846", category:"Pegawai" },
+        { name:"Ntan Suhana Bt Abdul Sukor",                kp:"G0016846", category:"Pegawai" },
+        { name:"Low Eng Keong",                             kp:"G0017685", category:"Pegawai" },
+        { name:"Mohammad Hafiz B Elias",                    kp:"G8020612", category:"Pegawai" }
+    ];
+
+    let masterStaffList  = [];
+    let attendanceRecords = [];   // Array of { id, name, kp, category, date, time, status }
+    let deleteId         = null;
+    let deleteStaffIndex = null;
+
+    /* ========================
+       CALENDAR STATE
+    ======================== */
+    let calYear  = new Date().getFullYear();
+    let calMonth = new Date().getMonth(); // 0-indexed
+    let selectedDate = null; // "YYYY-MM-DD"
+
+    /* ================================================================
+       INIT
+    ================================================================ */
+    document.addEventListener('DOMContentLoaded', function () {
+        createParticles();
+        startClocks();
+        loadFromLocalStorage();
+    });
+
+    /* ========================
+       PARTICLES
+    ======================== */
+    function createParticles() {
+        const container = document.getElementById('particles');
+        for (let i = 0; i < 50; i++) {
+            const p = document.createElement('div');
+            p.className = 'particle';
+            p.style.left = Math.random() * 100 + '%';
+            p.style.animationDelay = Math.random() * 15 + 's';
+            p.style.animationDuration = (10 + Math.random() * 10) + 's';
+            container.appendChild(p);
+        }
+    }
+
+    /* ========================
+       CLOCKS
+    ======================== */
+    function startClocks() {
+        function update() {
+            const now = new Date();
+            const timeStr = now.toLocaleTimeString('en-US', { hour12: false });
+            ['liveClock', 'adminClock'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.textContent = timeStr;
+            });
+            const st = document.getElementById('statTime');
+            if (st) st.textContent = now.toLocaleTimeString('en-US', { hour:'2-digit', minute:'2-digit', hour12:false });
+        }
+        update();
+        setInterval(update, 1000);
+    }
+
+    /* ========================
+       PAGE NAVIGATION
+    ======================== */
+    function showLoginPage() {
+        document.querySelectorAll('.page-section').forEach(p => p.classList.remove('active'));
+        document.getElementById('loginPage').classList.add('active');
+    }
+    function showAttendancePage() {
+        document.querySelectorAll('.page-section').forEach(p => p.classList.remove('active'));
+        document.getElementById('attendancePage').classList.add('active');
+    }
+    function showAdminPage() {
+        document.querySelectorAll('.page-section').forEach(p => p.classList.remove('active'));
+        document.getElementById('adminPage').classList.add('active');
+        updateStats();
+        renderTodayTables();
+        renderCalendar();
+        renderDirectory();
+        renderHistory();
+    }
+    function logout() { showLoginPage(); }
+
+    function togglePassword() {
+        const inp = document.getElementById('adminPassword');
+        inp.type = inp.type === 'password' ? 'text' : 'password';
+    }
+
+    /* ========================
+       LOGIN
+    ======================== */
+    document.getElementById('loginForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (document.getElementById('adminPassword').value === 'ADMINIPKJIPS') {
+            showAdminPage();
+            document.getElementById('adminPassword').value = '';
+        } else {
+            alert('❌ Invalid Admin Password!');
+        }
+    });
+
+    /* ========================
+       ATTENDANCE SUBMISSION
+    ======================== */
+    document.getElementById('attendanceForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        const name     = document.getElementById('staffName').value.trim();
+        const kp       = document.getElementById('staffKP').value.trim();
+        const category = document.getElementById('staffCategory').value;
+
+        if (!name || !kp || !category) { alert('⚠️ Please fill in all fields!'); return; }
+
+        const now      = new Date();
+        const dateStr  = now.toISOString().split('T')[0];
+        const timeStr  = now.toLocaleTimeString('en-US', { hour12: false });
+
+        // Prevent duplicate for same KP on same day
+        if (attendanceRecords.find(r => r.kp === kp && r.date === dateStr)) {
+            alert('⚠️ You have already recorded your attendance for today!');
+            return;
+        }
+
+        // Add record
+        attendanceRecords.push({ id: Date.now(), name, kp, category, date: dateStr, time: timeStr, status: 'Present' });
+
+        // Auto-add to staff list if not present
+        if (!masterStaffList.find(s => s.kp === kp)) {
+            masterStaffList.push({ name, kp, category });
+        }
+
+        saveToLocalStorage();
+
+        // Show success
+        const sd = document.getElementById('successDetails');
+        sd.innerHTML = `<strong>${name}</strong><br>KP: ${kp}<br>Category: ${category}<br>Time: ${timeStr}<br>Date: ${dateStr}`;
+        const sm = document.getElementById('successMessage');
+        sm.classList.add('active');
+        document.getElementById('attendanceForm').reset();
+        setTimeout(() => sm.classList.remove('active'), 3500);
+    });
+
+    /* ========================
+       TAB SWITCHING
+    ======================== */
+    function switchTab(tabName, btn) {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+        if (btn) btn.classList.add('active');
+        document.getElementById('tab-' + tabName).classList.add('active');
+
+        // Refresh relevant tab content
+        if (tabName === 'today')     { updateStats(); renderTodayTables(); }
+        if (tabName === 'calendar')  { renderCalendar(); }
+        if (tabName === 'directory') { renderDirectory(); }
+        if (tabName === 'history')   { renderHistory(); }
+    }
+
+    /* ========================
+       STATS
+    ======================== */
+    function updateStats() {
+        const today = todayDateStr();
+        const todayPresent = attendanceRecords.filter(r => r.date === today).length;
+        document.getElementById('statTotal').textContent   = masterStaffList.length;
+        document.getElementById('statPresent').textContent = todayPresent;
+        document.getElementById('statAbsent').textContent  = Math.max(0, masterStaffList.length - todayPresent);
+    }
+
+    /* ========================
+       TODAY'S TABLES
+    ======================== */
+    function renderTodayTables() {
+        const today   = todayDateStr();
+        const search  = (document.getElementById('todaySearch').value || '').toLowerCase();
+        const filter  = document.getElementById('todayFilter').value;
+
+        const todayRecords = attendanceRecords.filter(r => r.date === today);
+        const presentKPs   = todayRecords.map(r => r.kp);
+
+        // Filter present
+        const filteredPresent = todayRecords.filter(r =>
+            (!search || r.name.toLowerCase().includes(search) || r.kp.toLowerCase().includes(search)) &&
+            (!filter || r.category === filter)
+        );
+
+        // Filter absent
+        const absentStaff = masterStaffList.filter(s =>
+            !presentKPs.includes(s.kp) &&
+            (!search || s.name.toLowerCase().includes(search) || s.kp.toLowerCase().includes(search)) &&
+            (!filter || s.category === filter)
+        );
+
+        // Render present
+        const pb = document.getElementById('presentTableBody');
+        const pe = document.getElementById('presentEmpty');
+        if (filteredPresent.length === 0) {
+            pb.innerHTML = '';
+            pe.classList.remove('hidden');
+        } else {
+            pe.classList.add('hidden');
+            pb.innerHTML = filteredPresent.map((r, i) => `
+                <tr>
+                    <td>${i+1}</td>
+                    <td>${esc(r.name)}</td>
+                    <td>${esc(r.kp)}</td>
+                    <td>${esc(r.category)}</td>
+                    <td>${esc(r.time)}</td>
+                    <td class="action-btns">
+                        <button onclick="editRecord(${r.id})" class="btn-icon btn-edit">✏️</button>
+                        <button onclick="promptDeleteRecord(${r.id})" class="btn-icon btn-delete">🗑️</button>
+                    </td>
+                </tr>`).join('');
+        }
+
+        // Render absent
+        const ab = document.getElementById('absentTableBody');
+        const ae = document.getElementById('absentEmpty');
+        if (absentStaff.length === 0) {
+            ab.innerHTML = '';
+            ae.classList.remove('hidden');
+        } else {
+            ae.classList.add('hidden');
+            ab.innerHTML = absentStaff.map((s, i) => `
+                <tr>
+                    <td>${i+1}</td>
+                    <td>${esc(s.name)}</td>
+                    <td>${esc(s.kp)}</td>
+                    <td>${esc(s.category)}</td>
+                    <td><span class="status-badge status-absent">Not Present</span></td>
+                    <td class="action-btns">
+                        <button onclick="editStaffByKP('${esc(s.kp)}')" class="btn-icon btn-edit">✏️</button>
+                        <button onclick="promptDeleteStaffByKP('${esc(s.kp)}')" class="btn-icon btn-delete">🗑️</button>
+                    </td>
+                </tr>`).join('');
+        }
+
+        updateStats();
+    }
+
+    /* ========================
+       CALENDAR RENDERING
+    ======================== */
+    function renderCalendar() {
+        const MONTH_NAMES = ['January','February','March','April','May','June',
+                             'July','August','September','October','November','December'];
+        const DAY_NAMES   = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+
+        document.getElementById('calendarTitle').textContent = `${MONTH_NAMES[calMonth]} ${calYear}`;
+
+        const grid      = document.getElementById('calendarGrid');
+        const today     = todayDateStr();
+
+        // Build set of dates that have records
+        const datesWithRecords = new Set(attendanceRecords.map(r => r.date));
+
+        // Build grid HTML
+        let html = '';
+
+        // Day headers
+        DAY_NAMES.forEach(d => { html += `<div class="calendar-day-header">${d}</div>`; });
+
+        // First day of month
+        const firstDay  = new Date(calYear, calMonth, 1).getDay(); // 0=Sun
+        const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+
+        // Empty cells before first day
+        for (let i = 0; i < firstDay; i++) {
+            html += `<div class="calendar-day empty"></div>`;
+        }
+
+        // Day cells
+        for (let d = 1; d <= daysInMonth; d++) {
+            const dateStr   = `${calYear}-${String(calMonth+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+            const hasRecord = datesWithRecords.has(dateStr);
+            const isToday   = dateStr === today;
+            const isSelected = dateStr === selectedDate;
+
+            let classes = 'calendar-day';
+            if (hasRecord)   classes += ' has-record';
+            else             classes += ' no-record';
+            if (isToday)     classes += ' today';
+            if (isSelected)  classes += ' selected';
+
+            const clickAttr = hasRecord ? `onclick="selectCalendarDate('${dateStr}')"` : '';
+
+            html += `<div class="${classes}" ${clickAttr}>${d}</div>`;
+        }
+
+        grid.innerHTML = html;
+    }
+
+    function calendarPrev() {
+        calMonth--;
+        if (calMonth < 0) { calMonth = 11; calYear--; }
+        renderCalendar();
+    }
+    function calendarNext() {
+        calMonth++;
+        if (calMonth > 11) { calMonth = 0; calYear++; }
+        renderCalendar();
+    }
+
+    function selectCalendarDate(dateStr) {
+        selectedDate = dateStr;
+        renderCalendar(); // re-render to show selected
+        renderRecordPanel();
+        document.getElementById('recordPanel').classList.add('active');
+        // Smooth scroll to record panel
+        setTimeout(() => {
+            document.getElementById('recordPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 100);
+    }
+
+    /* ========================
+       RECORD PANEL (Calendar Detail)
+    ======================== */
+    function renderRecordPanel() {
+        if (!selectedDate) return;
+
+        const search = (document.getElementById('calSearch').value || '').toLowerCase();
+        const filter = document.getElementById('calFilter').value;
+
+        // Format display date
+        const [y, m, d] = selectedDate.split('-');
+        const displayDate = `${d}/${m}/${y}`;
+        document.getElementById('recordPanelTitle').textContent = `📋 Attendance Report — ${displayDate}`;
+
+        const dayRecords  = attendanceRecords.filter(r => r.date === selectedDate);
+        const presentKPs  = dayRecords.map(r => r.kp);
+
+        // Filter present
+        const filtPres = dayRecords.filter(r =>
+            (!search || r.name.toLowerCase().includes(search) || r.kp.toLowerCase().includes(search)) &&
+            (!filter || r.category === filter)
+        );
+
+        // Filter absent
+        const filtAbs = masterStaffList.filter(s =>
+            !presentKPs.includes(s.kp) &&
+            (!search || s.name.toLowerCase().includes(search) || s.kp.toLowerCase().includes(search)) &&
+            (!filter || s.category === filter)
+        );
+
+        // Present
+        const cpb = document.getElementById('calPresentBody');
+        const cpe = document.getElementById('calPresentEmpty');
+        if (filtPres.length === 0) {
+            cpb.innerHTML = ''; cpe.classList.remove('hidden');
+        } else {
+            cpe.classList.add('hidden');
+            cpb.innerHTML = filtPres.map((r, i) => `
+                <tr>
+                    <td>${i+1}</td><td>${esc(r.name)}</td><td>${esc(r.kp)}</td>
+                    <td>${esc(r.category)}</td><td>${esc(r.time)}</td>
+                </tr>`).join('');
+        }
+
+        // Absent
+        const cab = document.getElementById('calAbsentBody');
+        const cae = document.getElementById('calAbsentEmpty');
+        if (filtAbs.length === 0) {
+            cab.innerHTML = ''; cae.classList.remove('hidden');
+        } else {
+            cae.classList.add('hidden');
+            cab.innerHTML = filtAbs.map((s, i) => `
+                <tr>
+                    <td>${i+1}</td><td>${esc(s.name)}</td><td>${esc(s.kp)}</td>
+                    <td>${esc(s.category)}</td>
+                </tr>`).join('');
+        }
+    }
+
+    /* ========================
+       STAFF DIRECTORY
+    ======================== */
+    function renderDirectory() {
+        const search = (document.getElementById('dirSearch').value || '').toLowerCase();
+        const filter = document.getElementById('dirFilter').value;
+
+        const filtered = masterStaffList.filter((s, idx) =>
+            (!search || s.name.toLowerCase().includes(search) || s.kp.toLowerCase().includes(search)) &&
+            (!filter || s.category === filter)
+        );
+
+        const tb = document.getElementById('directoryTableBody');
+        if (filtered.length === 0) {
+            tb.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--pdrm-silver); padding:30px;">No staff found.</td></tr>`;
+            return;
+        }
+
+        tb.innerHTML = filtered.map((s) => {
+            const realIdx = masterStaffList.indexOf(s);
+            return `<tr>
+                <td>${realIdx+1}</td>
+                <td>${esc(s.name)}</td>
+                <td>${esc(s.kp)}</td>
+                <td>${esc(s.category)}</td>
+                <td class="action-btns">
+                    <button onclick="editStaff(${realIdx})" class="btn-icon btn-edit">✏️ Edit</button>
+                    <button onclick="promptDeleteStaff(${realIdx})" class="btn-icon btn-delete">🗑️ Delete</button>
+                </td>
+            </tr>`;
+        }).join('');
+    }
+
+    /* ========================
+       HISTORY
+    ======================== */
+    function renderHistory() {
+        const search = (document.getElementById('histSearch').value || '').toLowerCase();
+        const filter = document.getElementById('histFilter').value;
+
+        const filtered = [...attendanceRecords]
+            .filter(r =>
+                (!search || r.name.toLowerCase().includes(search) || r.kp.toLowerCase().includes(search)) &&
+                (!filter || r.category === filter)
+            )
+            .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
+
+        const tb = document.getElementById('historyTableBody');
+        const he = document.getElementById('histEmpty');
+
+        if (filtered.length === 0) {
+            tb.innerHTML = '';
+            he.classList.remove('hidden');
+            return;
+        }
+        he.classList.add('hidden');
+        tb.innerHTML = filtered.map((r, i) => `
+            <tr>
+                <td>${i+1}</td>
+                <td>${esc(r.name)}</td>
+                <td>${esc(r.kp)}</td>
+                <td>${esc(r.category)}</td>
+                <td>${esc(r.date)}</td>
+                <td>${esc(r.time)}</td>
+                <td><span class="status-badge status-present">${esc(r.status)}</span></td>
+                <td class="action-btns">
+                    <button onclick="editRecord(${r.id})" class="btn-icon btn-edit">✏️</button>
+                    <button onclick="promptDeleteRecord(${r.id})" class="btn-icon btn-delete">🗑️</button>
+                </td>
+            </tr>`).join('');
+    }
+
+    /* ========================
+       EDIT ATTENDANCE
+    ======================== */
+    function editRecord(id) {
+        const r = attendanceRecords.find(x => x.id === id);
+        if (!r) return;
+        document.getElementById('editId').value       = r.id;
+        document.getElementById('editName').value     = r.name;
+        document.getElementById('editKP').value       = r.kp;
+        document.getElementById('editCategory').value = r.category;
+        document.getElementById('editDate').value     = r.date;
+        document.getElementById('editTime').value     = r.time;
+        openModal('editModal');
+    }
+
+    document.getElementById('editForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        const id = parseInt(document.getElementById('editId').value);
+        const r  = attendanceRecords.find(x => x.id === id);
+        if (r) {
+            r.name     = document.getElementById('editName').value;
+            r.kp       = document.getElementById('editKP').value;
+            r.category = document.getElementById('editCategory').value;
+            r.date     = document.getElementById('editDate').value;
+            r.time     = document.getElementById('editTime').value;
+            saveToLocalStorage();
+            refreshAllViews();
+            closeModal('editModal');
+        }
+    });
+
+    /* ========================
+       EDIT STAFF
+    ======================== */
+    function editStaff(index) {
+        const s = masterStaffList[index];
+        if (!s) return;
+        document.getElementById('editStaffIndex').value    = index;
+        document.getElementById('editStaffName').value     = s.name;
+        document.getElementById('editStaffKP').value       = s.kp;
+        document.getElementById('editStaffCategory').value = s.category;
+        openModal('editStaffModal');
+    }
+    function editStaffByKP(kp) {
+        const idx = masterStaffList.findIndex(s => s.kp === kp);
+        if (idx !== -1) editStaff(idx);
+    }
+
+    document.getElementById('editStaffForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        const idx    = parseInt(document.getElementById('editStaffIndex').value);
+        const oldKP  = masterStaffList[idx].kp;
+        const newName = document.getElementById('editStaffName').value;
+        const newKP   = document.getElementById('editStaffKP').value;
+        const newCat  = document.getElementById('editStaffCategory').value;
+
+        masterStaffList[idx] = { name: newName, kp: newKP, category: newCat };
+        // Update related attendance records
+        attendanceRecords.forEach(r => {
+            if (r.kp === oldKP) { r.name = newName; r.kp = newKP; r.category = newCat; }
+        });
+        saveToLocalStorage();
+        refreshAllViews();
+        closeModal('editStaffModal');
+    });
+
+    /* ========================
+       ADD STAFF
+    ======================== */
+    function openAddStaffModal() {
+        document.getElementById('addStaffForm').reset();
+        openModal('addStaffModal');
+    }
+
+    document.getElementById('addStaffForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        const name = document.getElementById('addStaffName').value.trim();
+        const kp   = document.getElementById('addStaffKP').value.trim();
+        const cat  = document.getElementById('addStaffCategory').value;
+        if (masterStaffList.find(s => s.kp === kp)) {
+            alert('⚠️ A staff member with this KP number already exists!');
+            return;
+        }
+        masterStaffList.push({ name, kp, category: cat });
+        saveToLocalStorage();
+        refreshAllViews();
+        closeModal('addStaffModal');
+    });
+
+    /* ========================
+       DELETE ATTENDANCE
+    ======================== */
+    function promptDeleteRecord(id) { deleteId = id; openModal('deleteModal'); }
+    function confirmDelete() {
+        if (deleteId !== null) {
+            attendanceRecords = attendanceRecords.filter(r => r.id !== deleteId);
+            saveToLocalStorage();
+            refreshAllViews();
+            deleteId = null;
+        }
+        closeModal('deleteModal');
+    }
+
+    /* ========================
+       DELETE STAFF
+    ======================== */
+    function promptDeleteStaff(index) { deleteStaffIndex = index; openModal('deleteStaffModal'); }
+    function promptDeleteStaffByKP(kp) {
+        const idx = masterStaffList.findIndex(s => s.kp === kp);
+        if (idx !== -1) promptDeleteStaff(idx);
+    }
+    function confirmDeleteStaff() {
+        if (deleteStaffIndex !== null) {
+            const staff = masterStaffList[deleteStaffIndex];
+            if (staff) {
+                masterStaffList.splice(deleteStaffIndex, 1);
+                attendanceRecords = attendanceRecords.filter(r => r.kp !== staff.kp);
+                saveToLocalStorage();
+                refreshAllViews();
+            }
+            deleteStaffIndex = null;
+        }
+        closeModal('deleteStaffModal');
+    }
+
+    /* ========================
+       MODAL HELPERS
+    ======================== */
+    function openModal(id)  { document.getElementById(id).classList.add('active'); }
+    function closeModal(id) { document.getElementById(id).classList.remove('active'); }
+
+    // Close modal on overlay click
+    window.addEventListener('click', function (e) {
+        if (e.target.classList.contains('modal-overlay')) {
+            e.target.classList.remove('active');
+        }
+    });
+
+    /* ========================
+       REFRESH ALL VIEWS
+    ======================== */
+    function refreshAllViews() {
+        updateStats();
+        renderTodayTables();
+        renderCalendar();
+        renderDirectory();
+        renderHistory();
+        if (selectedDate) renderRecordPanel();
+    }
+
+    /* ================================================================
+       EXPORT — TODAY PDF
+    ================================================================ */
+    function exportTodayPDF() {
+        const today = todayDateStr();
+        exportPDFForDate(today);
+    }
+
+    /* ================================================================
+       EXPORT — SELECTED DATE PDF
+    ================================================================ */
+    function exportSelectedPDF() {
+        if (!selectedDate) { alert('Please select a date on the calendar first.'); return; }
+        exportPDFForDate(selectedDate);
+    }
+
+    /* ================================================================
+       EXPORT — ALL RECORDS PDF
+    ================================================================ */
+    function exportAllPDF() {
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+
+        addPDFHeader(doc, 'Complete Attendance History', 'All Records');
+
+        const rows = [...attendanceRecords]
+            .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time))
+            .map((r, i) => [i+1, r.name, r.kp, r.category, r.date, r.time, r.status]);
+
+        doc.autoTable({
+            startY: 55,
+            head: [['#','Name','KP No.','Category','Date','Time','Status']],
+            body: rows,
+            styles: { fontSize: 8, cellPadding: 3 },
+            headStyles: { fillColor: [0, 31, 63], textColor: [0, 212, 255], fontStyle: 'bold' },
+            alternateRowStyles: { fillColor: [240, 245, 255] },
+            theme: 'grid'
+        });
+
+        addPDFFooter(doc);
+        doc.save(`JIPS_All_Attendance_Records.pdf`);
+    }
+
+    /* ================================================================
+       SHARED PDF GENERATOR FOR A DATE
+    ================================================================ */
+    function exportPDFForDate(dateStr) {
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+
+        const [y, m, d] = dateStr.split('-');
+        const displayDate = `${d}/${m}/${y}`;
+
+        const dayRecords = attendanceRecords.filter(r => r.date === dateStr);
+        const presentKPs = dayRecords.map(r => r.kp);
+        const absentStaff = masterStaffList.filter(s => !presentKPs.includes(s.kp));
+
+        addPDFHeader(doc, 'IPK JIPS Attendance Record', displayDate);
+
+        let y2 = 55;
+
+        // Present section
+        doc.setFontSize(11);
+        doc.setTextColor(0, 180, 80);
+        doc.text('PRESENT STAFF', 14, y2);
+        y2 += 4;
+
+        if (dayRecords.length > 0) {
+            doc.autoTable({
+                startY: y2,
+                head: [['#','Name','KP No.','Category','Time']],
+                body: dayRecords.map((r, i) => [i+1, r.name, r.kp, r.category, r.time]),
+                styles: { fontSize: 9, cellPadding: 3 },
+                headStyles: { fillColor: [0, 100, 50], textColor: [255,255,255], fontStyle: 'bold' },
+                alternateRowStyles: { fillColor: [235, 255, 245] },
+                theme: 'grid'
+            });
+            y2 = doc.lastAutoTable.finalY + 12;
+        } else {
+            doc.setFontSize(9); doc.setTextColor(120);
+            doc.text('No staff recorded attendance on this date.', 14, y2 + 8);
+            y2 += 18;
+        }
+
+        // Absent section
+        doc.setFontSize(11);
+        doc.setTextColor(200, 0, 40);
+        doc.text('ABSENT STAFF', 14, y2);
+        y2 += 4;
+
+        if (absentStaff.length > 0) {
+            doc.autoTable({
+                startY: y2,
+                head: [['#','Name','KP No.','Category']],
+                body: absentStaff.map((s, i) => [i+1, s.name, s.kp, s.category]),
+                styles: { fontSize: 9, cellPadding: 3 },
+                headStyles: { fillColor: [150, 0, 30], textColor: [255,255,255], fontStyle: 'bold' },
+                alternateRowStyles: { fillColor: [255, 240, 242] },
+                theme: 'grid'
+            });
+        } else {
+            doc.setFontSize(9); doc.setTextColor(120);
+            doc.text('All staff were present on this date.', 14, y2 + 8);
+        }
+
+        addPDFFooter(doc);
+        doc.save(`JIPS_Attendance_${dateStr}.pdf`);
+    }
+
+    function addPDFHeader(doc, title, subtitle) {
+        // Header background
+        doc.setFillColor(0, 31, 63);
+        doc.rect(0, 0, 210, 45, 'F');
+
+        // Title
+        doc.setFontSize(16);
+        doc.setTextColor(0, 212, 255);
+        doc.setFont('helvetica', 'bold');
+        doc.text('ROYAL MALAYSIA POLICE (PDRM)', 105, 14, { align: 'center' });
+
+        doc.setFontSize(13);
+        doc.setTextColor(255, 255, 255);
+        doc.text('IPK JIPS — JABATAN INTEGRITI & PIAWAIAN', 105, 22, { align: 'center' });
+
+        doc.setFontSize(11);
+        doc.setTextColor(255, 215, 0);
+        doc.text(title, 105, 30, { align: 'center' });
+
+        doc.setFontSize(10);
+        doc.setTextColor(192, 192, 192);
+        doc.text(`Date: ${subtitle}   |   Generated: ${new Date().toLocaleString()}`, 105, 39, { align: 'center' });
+
+        // Separator
+        doc.setDrawColor(0, 212, 255);
+        doc.setLineWidth(0.5);
+        doc.line(14, 46, 196, 46);
+
+        doc.setTextColor(0, 0, 0); // reset
+    }
+
+    function addPDFFooter(doc) {
+        const pageCount = doc.internal.getNumberOfPages();
+        for (let i = 1; i <= pageCount; i++) {
+            doc.setPage(i);
+            doc.setFontSize(8);
+            doc.setTextColor(150);
+            doc.text(`Page ${i} of ${pageCount}  |  JIPS Attendance System  |  PDRM`, 105, 290, { align: 'center' });
+        }
+    }
+
+    /* ================================================================
+       EXPORT — TODAY EXCEL
+    ================================================================ */
+    function exportTodayExcel() {
+        const today = todayDateStr();
+        exportExcelForDate(today);
+    }
+
+    /* ================================================================
+       EXPORT — SELECTED DATE EXCEL
+    ================================================================ */
+    function exportSelectedExcel() {
+        if (!selectedDate) { alert('Please select a date on the calendar first.'); return; }
+        exportExcelForDate(selectedDate);
+    }
+
+    /* ================================================================
+       SHARED EXCEL GENERATOR FOR A DATE
+    ================================================================ */
+    function exportExcelForDate(dateStr) {
+        const [y, m, d] = dateStr.split('-');
+        const displayDate = `${d}/${m}/${y}`;
+
+        const dayRecords  = attendanceRecords.filter(r => r.date === dateStr);
+        const presentKPs  = dayRecords.map(r => r.kp);
+        const absentStaff = masterStaffList.filter(s => !presentKPs.includes(s.kp));
+
+        const wb = XLSX.utils.book_new();
+
+        // Sheet 1: Present
+        const presentData = [
+            ['IPK JIPS — JABATAN INTEGRITI & PIAWAIAN'],
+            [`Attendance Date: ${displayDate}`],
+            ['Generated:', new Date().toLocaleString()],
+            [],
+            ['PRESENT STAFF'],
+            ['#','Full Name','KP Number','Category','Date','Time','Status'],
+            ...dayRecords.map((r,i)=>[i+1,r.name,r.kp,r.category,r.date,r.time,'Present']),
+            [],
+            ['ABSENT STAFF'],
+            ['#','Full Name','KP Number','Category'],
+            ...absentStaff.map((s,i)=>[i+1,s.name,s.kp,s.category])
+        ];
+        const ws1 = XLSX.utils.aoa_to_sheet(presentData);
+        ws1['!cols'] = [{wch:5},{wch:40},{wch:15},{wch:12},{wch:12},{wch:10},{wch:12}];
+        XLSX.utils.book_append_sheet(wb, ws1, `Attendance ${dateStr}`);
+
+        // Sheet 2: Summary
+        const summary = [
+            ['Summary'],
+            ['Total Staff',     masterStaffList.length],
+            ['Present',         dayRecords.length],
+            ['Absent',          absentStaff.length],
+            ['Attendance Rate', dayRecords.length > 0 ? ((dayRecords.length / masterStaffList.length) * 100).toFixed(1) + '%' : '0%']
+        ];
+        const ws2 = XLSX.utils.aoa_to_sheet(summary);
+        ws2['!cols'] = [{wch:18},{wch:15}];
+        XLSX.utils.book_append_sheet(wb, ws2, 'Summary');
+
+        XLSX.writeFile(wb, `JIPS_Attendance_${dateStr}.xlsx`);
+    }
+
+    /* ================================================================
+       EXPORT — ALL RECORDS EXCEL
+    ================================================================ */
+    function exportAllExcel() {
+        const wb = XLSX.utils.book_new();
+
+        // Sheet 1: All Attendance Records
+        const rows = [
+            ['IPK JIPS — JABATAN INTEGRITI & PIAWAIAN'],
+            ['Complete Attendance History'],
+            ['Generated:', new Date().toLocaleString()],
+            [],
+            ['#','Full Name','KP Number','Category','Date','Time','Status'],
+            ...[...attendanceRecords]
+                .sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time))
+                .map((r,i)=>[i+1,r.name,r.kp,r.category,r.date,r.time,r.status])
+        ];
+        const ws1 = XLSX.utils.aoa_to_sheet(rows);
+        ws1['!cols'] = [{wch:5},{wch:40},{wch:15},{wch:12},{wch:12},{wch:10},{wch:12}];
+        XLSX.utils.book_append_sheet(wb, ws1, 'All Attendance');
+
+        // Sheet 2: Staff Directory
+        const dirRows = [
+            ['#','Full Name','KP Number','Category'],
+            ...masterStaffList.map((s,i)=>[i+1,s.name,s.kp,s.category])
+        ];
+        const ws2 = XLSX.utils.aoa_to_sheet(dirRows);
+        ws2['!cols'] = [{wch:5},{wch:40},{wch:15},{wch:12}];
+        XLSX.utils.book_append_sheet(wb, ws2, 'Staff Directory');
+
+        XLSX.writeFile(wb, `JIPS_Complete_Records_${todayDateStr()}.xlsx`);
+    }
+
+    /* ========================
+       LOCAL STORAGE
+    ======================== */
+    function saveToLocalStorage() {
+        try {
+            localStorage.setItem('jips_masterStaff',  JSON.stringify(masterStaffList));
+            localStorage.setItem('jips_attendance',   JSON.stringify(attendanceRecords));
+        } catch (e) { console.error('Storage save error:', e); }
+    }
+
+    function loadFromLocalStorage() {
+        try {
+            const savedStaff = localStorage.getItem('jips_masterStaff');
+            const savedAtt   = localStorage.getItem('jips_attendance');
+
+            // Load staff: fall back to DEFAULT_STAFF only if NOTHING stored
+            if (savedStaff) {
+                const parsed = JSON.parse(savedStaff);
+                masterStaffList = Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_STAFF;
+            } else {
+                masterStaffList = DEFAULT_STAFF.slice(); // fresh copy
+            }
+
+            // Load attendance: start EMPTY (no preloaded records)
+            if (savedAtt) {
+                const parsed = JSON.parse(savedAtt);
+                attendanceRecords = Array.isArray(parsed) ? parsed : [];
+            } else {
+                attendanceRecords = [];
+            }
+        } catch (e) {
+            console.error('Storage load error:', e);
+            masterStaffList   = DEFAULT_STAFF.slice();
+            attendanceRecords = [];
+        }
+    }
+
+    /* ========================
+       UTILITY FUNCTIONS
+    ======================== */
+    function todayDateStr() {
+        return new Date().toISOString().split('T')[0];
+    }
+
+    // Basic HTML escaping to prevent XSS
+    function esc(str) {
+        if (typeof str !== 'string') return str;
+        return str
+            .replace(/&/g,'&amp;')
+            .replace(/</g,'&lt;')
+            .replace(/>/g,'&gt;')
+            .replace(/"/g,'&quot;')
+            .replace(/'/g,'&#39;');
+    }
+
+    </script>
+</body>
+</html>
